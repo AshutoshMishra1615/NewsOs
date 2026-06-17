@@ -1,0 +1,285 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id               String          @id @default(cuid())
+  name             String?
+  email            String?         @unique
+  emailVerified    DateTime?
+  image            String?
+  passwordHash     String?
+  role             UserRole        @default(REPORTER)
+  inviteToken      String?         @unique
+  invitedAt        DateTime?
+  articles         Article[]
+  reviewedArticles Article[]       @relation("ReviewedArticles")
+  reviewThreads    ReviewThread[]
+  lockedEditions   Edition[]       @relation("LockedEditions")
+  advertiser       Advertiser?
+  events           NewsroomEvent[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+}
+
+enum UserRole {
+  ADMIN
+  EDITOR
+  REPORTER
+  LAYOUT_DESIGNER
+  ADVERTISER
+}
+
+model Article {
+  id            String               @id @default(cuid())
+  title         String
+  subheadline   String?
+  content       String?
+  body          String               @default("")
+  bodyDraft     String               @default("")
+  coverImageUrl String?
+  authorId      String
+  author        User                 @relation(fields: [authorId], references: [id])
+  categoryId    String?
+  category      Category?            @relation(fields: [categoryId], references: [id])
+  status        Status               @default(DRAFT)
+  priority      Priority             @default(NORMAL)
+  wordCount     Int                  @default(0)
+  elements      PageElement[]
+  tags          Tag[]
+  reviewThreads ReviewThread[]
+  editionSlots  ArticleEditionSlot[]
+
+  // Workflow timestamps
+  submittedAt   DateTime?
+  approvedAt    DateTime?
+  publishedAt   DateTime?
+  rejectionNote String?
+  reviewedById  String?
+  reviewedBy    User?                @relation("ReviewedArticles", fields: [reviewedById], references: [id])
+
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+}
+
+enum Status {
+  DRAFT
+  REVIEW
+  APPROVED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum Priority {
+  NORMAL
+  HIGH
+  BREAKING
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  articles Article[]
+}
+
+model Tag {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  articles Article[]
+}
+
+model ReviewThread {
+  id        String   @id @default(cuid())
+  articleId String
+  authorId  String
+  message   String
+  createdAt DateTime @default(now())
+  article   Article  @relation(fields: [articleId], references: [id])
+  author    User     @relation(fields: [authorId], references: [id])
+}
+
+model Edition {
+  id          String               @id @default(cuid())
+  title       String               @default("Untitled Edition")
+  name        String
+  date        DateTime
+  publishDate DateTime?
+  status      EditionStatus        @default(DRAFT)
+  lockedAt    DateTime?
+  lockedById  String?
+  pdfUrl      String?
+  lockedBy    User?                @relation("LockedEditions", fields: [lockedById], references: [id])
+
+  pages       Page[]
+  sections    Section[]
+  articles    ArticleEditionSlot[]
+  adBookings  AdBooking[]
+  readEvents  EditionReadEvent[]
+
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+}
+
+enum EditionStatus {
+  DRAFT
+  LOCKED
+  PUBLISHED
+  ARCHIVED
+}
+
+model ArticleEditionSlot {
+  id         String   @id @default(cuid())
+  editionId  String
+  articleId  String
+  sectionId  String?
+  pageNumber Int?
+  sortOrder  Int      @default(0)
+  edition    Edition  @relation(fields: [editionId], references: [id])
+  article    Article  @relation(fields: [articleId], references: [id])
+  section    Section? @relation(fields: [sectionId], references: [id])
+}
+
+model Section {
+  id        String               @id @default(cuid())
+  name      String               // National, Local, Sports, Business, Editorial
+  editionId String
+  edition   Edition              @relation(fields: [editionId], references: [id])
+  articles  ArticleEditionSlot[]
+}
+
+model Page {
+  id         String        @id @default(cuid())
+  editionId  String
+  edition    Edition       @relation(fields: [editionId], references: [id])
+  pageNumber Int
+  templateId String?
+  template   Template?     @relation(fields: [templateId], references: [id])
+  layoutData Json?
+  elements   PageElement[]
+}
+
+model PageElement {
+  id        String         @id @default(cuid())
+  pageId    String
+  page      Page           @relation(fields: [pageId], references: [id])
+  type      ElementType
+  articleId String?
+  article   Article?       @relation(fields: [articleId], references: [id])
+  adId      String?
+  ad        Advertisement? @relation(fields: [adId], references: [id])
+  imageUrl  String?
+  positionX Float
+  positionY Float
+  width     Float
+  height    Float
+}
+
+enum ElementType {
+  ARTICLE
+  IMAGE
+  ADVERTISEMENT
+}
+
+model Advertisement {
+  id         String        @id @default(cuid())
+  title      String
+  clientName String
+  imageUrl   String?
+  size       AdSize
+  status     String        @default("ACTIVE")
+  elements   PageElement[]
+  bookings   AdBooking[]
+}
+
+model Advertiser {
+  id       String      @id @default(cuid())
+  name     String
+  email    String      @unique
+  phone    String?
+  userId   String      @unique
+  user     User        @relation(fields: [userId], references: [id])
+  bookings AdBooking[]
+}
+
+model AdBooking {
+  id              String        @id @default(cuid())
+  advertiserId    String
+  advertisementId String
+  editionId       String
+  slotSize        AdSlotSize
+  ratePerUnit     Float
+  totalAmount     Float
+  status          BookingStatus @default(PENDING)
+  invoiceUrl      String?
+  paidAt          DateTime?
+  createdAt       DateTime      @default(now())
+  advertiser      Advertiser    @relation(fields: [advertiserId], references: [id])
+  advertisement   Advertisement @relation(fields: [advertisementId], references: [id])
+  edition         Edition       @relation(fields: [editionId], references: [id])
+}
+
+enum AdSize {
+  FULL
+  HALF
+  QUARTER
+  CUSTOM
+}
+
+enum AdSlotSize {
+  FULL_PAGE
+  HALF_PAGE
+  QUARTER_PAGE
+  STRIP
+  CLASSIFIED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  PROOF_SENT
+  PROOF_APPROVED
+  INVOICED
+  PAID
+  CANCELLED
+}
+
+model Template {
+  id            String       @id @default(cuid())
+  name          String
+  type          TemplateType
+  defaultLayout Json
+  pages         Page[]
+}
+
+enum TemplateType {
+  FRONT_PAGE
+  LOCAL_NEWS
+  POLITICAL
+  EDITORIAL
+  ADVERTISEMENT
+}
+
+model NewsroomEvent {
+  id         String   @id @default(cuid())
+  action     String   // "article.review", "edition.lock", "ad.booked", etc.
+  actorId    String
+  entityType String   // "Article" | "Edition" | "AdBooking"
+  entityId   String
+  metadata   Json?    // extra context (rejectionNote, oldStatus, etc.)
+  createdAt  DateTime @default(now())
+  actor      User     @relation(fields: [actorId], references: [id])
+}
+
+model EditionReadEvent {
+  id        String   @id @default(cuid())
+  editionId String
+  ipHash    String   // SHA-256 of IP — no PII stored
+  section   String?
+  createdAt DateTime @default(now())
+  edition   Edition  @relation(fields: [editionId], references: [id])
+}
